@@ -23,8 +23,9 @@ class Bird(arcade.Sprite):
         elasticity: float = 0.8,
         friction: float = 1,
         collision_layer: int = 0,
+        sprite_scale: float = 1.0,
     ):
-        super().__init__(image_path, 1)
+        super().__init__(image_path, sprite_scale)
         # body
         moment = pymunk.moment_for_circle(mass, 0, radius)
         body = pymunk.Body(mass, moment)
@@ -44,6 +45,9 @@ class Bird(arcade.Sprite):
 
         self.body = body
         self.shape = shape
+        self.center_x = x
+        self.center_y = y
+        self.radians = body.angle
 
     def update(self, delta_time):
         """
@@ -122,6 +126,11 @@ class Column(PassiveObject):
         super().__init__("assets/img/column.png", x, y, space)
 
 
+class Beam(PassiveObject):
+    def __init__(self, x, y, space):
+        super().__init__("assets/img/beam.png", x, y, space)
+
+
 class YellowBird(Bird):
     """
     Variante del Bird que, mientras esta en vuelo, puede recibir un "boost".
@@ -142,7 +151,22 @@ class YellowBird(Bird):
     ### ---------------------- ###
     ### SU IMPLEMENTACION AQUI ###
     ### ---------------------- ###
-    pass
+    def __init__(self, impulse_vector, x, y, space, power_multiplier=2, **kwargs):
+        super().__init__("assets/img/red-bird3.png", impulse_vector, x, y, space, sprite_scale=1.0, **kwargs)
+        self.color = arcade.color.YELLOW
+        self._boost_multiplier = power_multiplier
+        self.ability_used = False
+
+    def activate_ability(self):
+        if self.ability_used:
+            return
+        vx, vy = self.body.velocity
+        angle = math.atan2(vy, vx)
+        speed = math.sqrt(vx * vx + vy * vy)
+        boost_magnitude = speed * self._boost_multiplier * self.body.mass
+        impulse_vec = pymunk.Vec2d(boost_magnitude, 0).rotated(angle)
+        self.body.apply_impulse_at_local_point(impulse_vec)
+        self.ability_used = True
 
 
 class BlueBird(Bird):
@@ -166,4 +190,32 @@ class BlueBird(Bird):
     ### ---------------------- ###
     ### SU IMPLEMENTACION AQUI ###
     ### ---------------------- ###
-    pass
+    def __init__(self, impulse_vector, x, y, space, **kwargs):
+        super().__init__("assets/img/blue.png", impulse_vector, x, y, space, sprite_scale=0.18, **kwargs)
+        self.ability_used = False
+
+    def activate_ability(self, space, sprites_list, birds_list):
+        if self.ability_used:
+            return []
+        vx, vy = self.body.velocity
+        angle = math.atan2(vy, vx)
+        speed = math.sqrt(vx * vx + vy * vy)
+        new_birds = []
+        for new_angle in [
+            angle + math.radians(30),
+            angle,
+            angle - math.radians(30),
+        ]:
+            nb = BlueBird(
+                ImpulseVector(angle=new_angle, impulse=0),
+                self.center_x,
+                self.center_y,
+                space,
+            )
+            nb.body.velocity = pymunk.Vec2d(speed, 0).rotated(new_angle)
+            nb.ability_used = True
+            sprites_list.append(nb)
+            birds_list.append(nb)
+            new_birds.append(nb)
+        self.ability_used = True
+        return new_birds
